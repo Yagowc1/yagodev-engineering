@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulador de Rate Limiting — YagoDev Engineering</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <div class="container">
+        <header class="page-header">
+            <p class="eyebrow">YagoDev Engineering · Demonstração Interativa</p>
+            <h1>Rate Limiting na prática</h1>
+            <p class="subtitle">
+                Envie o mesmo tráfego simultaneamente para três algoritmos e observe como cada um reage
+                a rajadas e à virada de janela.
+            </p>
+        </header>
+
+        <section class="controls-panel" aria-label="Controles da simulação">
+            <div class="params-row">
+                <div class="param-group">
+                    <label for="limit-input">Limite / Capacidade (requisições)</label>
+                    <input id="limit-input" type="number" min="2" max="15" value="5">
+                </div>
+                <div class="param-group">
+                    <label for="window-input">Duração da janela (segundos)</label>
+                    <input id="window-input" type="number" min="4" max="20" value="10">
+                </div>
+                <div class="clock-box">
+                    <span class="clock-label">Relógio da janela fixa</span>
+                    <strong id="window-clock">0,0 s / 10,0 s</strong>
+                    <div class="progress-track" aria-hidden="true">
+                        <div id="window-progress" class="progress-fill"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="actions-row">
+                <button id="btn-single" class="btn btn-primary" type="button">Enviar 1 requisição</button>
+                <button id="btn-burst" class="btn" type="button">Rajada (5 req)</button>
+                <button id="btn-boundary" class="btn btn-accent" type="button">Simular virada de janela</button>
+                <button id="btn-auto" class="btn" type="button" aria-pressed="false">Tráfego contínuo (1 req/s)</button>
+                <button id="btn-reset" class="btn btn-ghost" type="button">Reiniciar</button>
+            </div>
+
+            <p id="status-banner" class="status-banner" role="status" aria-live="polite">
+                Pronto. Clique em qualquer ação acima para disparar requisições.
+            </p>
+        </section>
+
+        <main class="algorithms-grid">
+            <article class="algo-card" id="card-fixed">
+                <header class="algo-header">
+                    <div>
+                        <h2>Fixed Window Counter</h2>
+                        <p class="algo-desc">Zera o contador ao fim de cada janela fixa.</p>
+                    </div>
+                    <span id="badge-fixed" class="status-badge neutral">—</span>
+                </header>
+
+                <div class="metrics">
+                    <div class="metric">
+                        <span>Permitidas</span>
+                        <strong id="fixed-allowed" class="text-ok">0</strong>
+                    </div>
+                    <div class="metric">
+                        <span>Bloqueadas (429)</span>
+                        <strong id="fixed-blocked" class="text-err">0</strong>
+                    </div>
+                    <div class="metric">
+                        <span>Janela atual</span>
+                        <strong id="fixed-state">0 / 5</strong>
+                    </div>
+                </div>
+
+                <div class="timeline-wrap">
+                    <span class="timeline-label">Últimas 20 requisições</span>
+                    <div id="fixed-timeline" class="timeline-dots" aria-label="Histórico do Fixed Window"></div>
+                </div>
+            </article>
+
+            <article class="algo-card" id="card-sliding">
+                <header class="algo-header">
+                    <div>
+                        <h2>Sliding Window Counter</h2>
+                        <p class="algo-desc">Pondera a janela anterior com a atual.</p>
+                    </div>
+                    <span id="badge-sliding" class="status-badge neutral">—</span>
+                </header>
+
+                <div class="metrics">
+                    <div class="metric">
+                        <span>Permitidas</span>
+                        <strong id="sliding-allowed" class="text-ok">0</strong>
+                    </div>
+                    <div class="metric">
+                        <span>Bloqueadas (429)</span>
+                        <strong id="sliding-blocked" class="text-err">0</strong>
+                    </div>
+                    <div class="metric">
+                        <span>Estimativa</span>
+                        <strong id="sliding-state">0,00 / 5</strong>
+                    </div>
+                </div>
+
+                <div class="timeline-wrap">
+                    <span class="timeline-label">Últimas 20 requisições</span>
+                    <div id="sliding-timeline" class="timeline-dots" aria-label="Histórico do Sliding Window"></div>
+                </div>
+            </article>
+
+            <article class="algo-card" id="card-token">
+                <header class="algo-header">
+                    <div>
+                        <h2>Token Bucket</h2>
+                        <p id="token-rate-desc" class="algo-desc">Configuração didática: 0,50 token/s (em produção, B e
+                            R são independentes).</p>
+                    </div>
+                    <span id="badge-token" class="status-badge neutral">—</span>
+                </header>
+
+                <div class="metrics">
+                    <div class="metric">
+                        <span>Permitidas</span>
+                        <strong id="token-allowed" class="text-ok">0</strong>
+                    </div>
+                    <div class="metric">
+                        <span>Bloqueadas (429)</span>
+                        <strong id="token-blocked" class="text-err">0</strong>
+                    </div>
+                    <div class="metric">
+                        <span>Tokens</span>
+                        <strong id="token-state">5,00 / 5</strong>
+                    </div>
+                </div>
+
+                <div class="bucket-track" aria-hidden="true">
+                    <div id="token-bar" class="bucket-fill"></div>
+                </div>
+
+                <div class="timeline-wrap">
+                    <span class="timeline-label">Últimas 20 requisições</span>
+                    <div id="token-timeline" class="timeline-dots" aria-label="Histórico do Token Bucket"></div>
+                </div>
+            </article>
+        </main>
+
+        <section class="log-panel" aria-label="Registro de decisões">
+            <div class="log-header">
+                <h2>Registro de decisões recentes</h2>
+                <span class="log-hint">Cada linha mostra a decisão e o cálculo no instante da requisição.</span>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Tempo</th>
+                            <th>Fixed Window</th>
+                            <th>Sliding Window</th>
+                            <th>Token Bucket</th>
+                        </tr>
+                    </thead>
+                    <tbody id="log-body">
+                        <tr>
+                            <td colspan="4" class="empty-log">Nenhuma requisição enviada ainda.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <footer class="page-footer">
+            <p>
+                Simulação executada localmente no navegador, sem chamadas externas.
+                As cores verdes indicam <strong>PERMITIDA</strong> (autorizada para a aplicação) e as vermelhas indicam
+                <strong>BLOQUEADA (429 Too Many Requests)</strong>.
+            </p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
