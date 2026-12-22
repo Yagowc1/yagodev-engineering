@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Como índices B-Tree evitam que o banco de dados leia a tabela inteira</title>
+  <style>
+    body {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 19px;
+      line-height: 1.65;
+      color: #242424;
+      background-color: #ffffff;
+      margin: 0;
+      padding: 32px 20px;
+    }
+    article {
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    h2 {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 26px;
+      line-height: 1.25;
+      margin-top: 42px;
+      margin-bottom: 14px;
+      color: #191919;
+    }
+    p {
+      margin-top: 0;
+      margin-bottom: 22px;
+    }
+    ul, ol {
+      margin-top: 0;
+      margin-bottom: 24px;
+      padding-left: 26px;
+    }
+    li {
+      margin-bottom: 8px;
+    }
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.88em;
+      background-color: #f2f2f2;
+      padding: 2px 5px;
+      border-radius: 3px;
+    }
+    pre {
+      background-color: #f5f5f5;
+      border: 1px solid #e0e0e0;
+      border-radius: 4px;
+      padding: 16px;
+      overflow-x: auto;
+      margin-top: 0;
+      margin-bottom: 24px;
+      line-height: 1.5;
+    }
+    pre code {
+      background-color: transparent;
+      padding: 0;
+      font-size: 14px;
+    }
+    blockquote {
+      border-left: 3px solid #242424;
+      margin: 24px 0;
+      padding-left: 18px;
+      font-style: italic;
+      color: #4a4a4a;
+    }
+    a {
+      color: #1a8917;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <article>
+    <p>Quase todo desenvolvedor já viveu o mesmo roteiro: em ambiente de desenvolvimento, com poucas dezenas de registros, uma consulta SQL responde em poucos milissegundos. Meses depois, em produção, a mesma tabela chega a centenas de milhares de linhas — e a tela que antes era instantânea começa a travar.</p>
+
+    <p>Na maioria das vezes, a primeira solução recomendada é criar um índice:</p>
+
+    <pre><code>CREATE INDEX idx_usuarios_email ON usuarios (email);</code></pre>
+
+    <p>Mas <strong>o que realmente muda dentro do banco de dados quando você executa esse comando?</strong> E por que nem todo <code>WHERE</code> consegue aproveitar um índice?</p>
+
+    <p>Neste artigo, vamos entender como funciona a estrutura <strong>B-Tree</strong> (o tipo de índice padrão do PostgreSQL), quando ela ajuda de verdade, qual é o preço que ela cobra nas operações de escrita e por que a ordem das colunas importa em índices compostos. Para deixar a comparação concreta, o repositório acompanha um visualizador interativo que coloca uma varredura linear (<em>Sequential Scan</em>) lado a lado com uma busca em B-Tree direto no navegador.</p>
+
+    <h2>O problema: procurar sem mapa (<em>Sequential Scan</em>)</h2>
+
+    <p>Imagine uma tabela <code>usuarios</code> armazenada no disco sem nenhum índice na coluna <code>email</code>. Quando você executa:</p>
+
+    <pre><code>SELECT id, nome
+FROM usuarios
+WHERE email = 'ana@exemplo.com';</code></pre>
+
+    <p>Sem uma estrutura auxiliar ordenada, o banco de dados não sabe onde <code>'ana@exemplo.com'</code> está guardado. A única garantia de encontrar o registro é ler a tabela inteira, linha por linha — uma operação conhecida como <strong>Sequential Scan</strong> (ou varredura sequencial).</p>
+
+    <p>Se a tabela tiver 100 registros, ler tudo é praticamente gratuito. Se tiver 10 milhões, o custo cresce linearmente (<em>O(n)</em>): dobrar a tabela significa dobrar o volume de páginas que precisam ser inspecionadas.</p>
+
+    <h2>O que é um índice B-Tree</h2>
+
+    <p>No PostgreSQL, o comando <code>CREATE INDEX</code> cria por padrão um índice <strong>B-Tree</strong> (árvore balanceada de múltiplos caminhos). A ideia é semelhante ao índice remissivo de um livro técnico: em vez de folhear cada página em busca de um termo, você consulta uma estrutura ordenada que aponta exatamente para a página onde o dado mora.</p>
+
+    <p>Uma B-Tree mantém seus dados em três níveis conceituais:</p>
+
+    <ul>
+      <li><strong>Nó raiz (<em>root</em>):</strong> o ponto de entrada da busca, contendo intervalos de chaves que direcionam o caminho para baixo.</li>
+      <li><strong>Nós internos:</strong> dividem o espaço de busca em faixas cada vez menores, guiando a consulta até o nível inferior.</li>
+      <li><strong>Nós folha (<em>leaves</em>):</strong> guardam as chaves ordenadas e os ponteiros para as linhas reais da tabela (<em>heap</em>). No PostgreSQL, as páginas folha também são encadeadas entre si, o que torna buscas por intervalo muito eficientes.</li>
+    </ul>
+
+    <p>Como a árvore permanece <strong>balanceada</strong>, todas as folhas ficam praticamente à mesma distância da raiz. Em termos práticos, isso significa que a profundidade cresce de forma logarítmica (<em>O(log n)</em>): mesmo quando uma tabela salta de milhares para milhões de registros, a busca continua atravessando apenas poucos níveis.</p>
+
+    <h2>Quais consultas aproveitam uma B-Tree</h2>
+
+    <p>Segundo a documentação oficial do PostgreSQL, o planejador de consultas considera um índice B-Tree sempre que a coluna indexada aparece com operadores de ordenação e igualdade:</p>
+
+    <ul>
+      <li><code>&lt;</code>, <code>&lt;=</code>, <code>=</code>, <code>&gt;=</code>, <code>&gt;</code></li>
+      <li>Construções equivalentes como <code>BETWEEN</code> e <code>IN</code></li>
+      <li>Verificações <code>IS NULL</code> e <code>IS NOT NULL</code></li>
+      <li>Padrões <code>LIKE</code> ancorados <strong>no início</strong> do texto (ex.: <code>email LIKE 'ana%'</code>), desde que compatíveis com a <em>collation</em> / classe de operadores configurada</li>
+    </ul>
+
+    <p>Por outro lado, uma consulta com curinga no início — como <code>WHERE email LIKE '%exemplo.com'</code> — normalmente <strong>não</strong> consegue navegar diretamente pela árvore B-Tree, porque os valores são ordenados a partir do primeiro caractere. Sem saber como o texto começa, o banco não tem como decidir qual ramo seguir.</p>
+
+    <blockquote>
+      Comparativo visual recomendado neste ponto: <code>assets/diagrama-seq-scan-vs-btree.svg</code> (convertido para PNG antes do upload no Medium) mostrando a diferença entre varredura sequencial (12 comparações) e busca em árvore B-Tree <code>t = 2</code> (3 nós visitados) para a chave <code>72</code>.
+    </blockquote>
+
+    <h2>Índices compostos e a regra da coluna mais à esquerda</h2>
+
+    <p>Você pode criar um índice com mais de uma coluna (no PostgreSQL, até 32 colunas, incluindo colunas de <code>INCLUDE</code> — limite da definição do índice, não da tabela). Ainda assim, a documentação oficial recomenda cautela, pois índices com mais de três colunas raramente compensam:</p>
+
+    <pre><code>CREATE INDEX idx_pedidos_cliente_data
+ON pedidos (cliente_id, criado_em);</code></pre>
+
+    <p>Pense nesse índice como uma lista telefônica ordenada primeiro por <code>cliente_id</code> e, dentro de cada cliente, por <code>criado_em</code>.</p>
+
+    <p>Isso gera uma consequência direta:</p>
+
+    <ul>
+      <li><code>WHERE cliente_id = 42 AND criado_em &gt;= '2026-01-01'</code> aproveita o índice muito bem.</li>
+      <li><code>WHERE cliente_id = 42</code> também aproveita o índice, pois filtra pela primeira coluna.</li>
+      <li><code>WHERE criado_em &gt;= '2026-01-01'</code> (sem filtrar <code>cliente_id</code>) costuma ignorar a busca rápida em árvore, porque as datas estão espalhadas dentro de cada cliente.</li>
+    </ul>
+
+    <p>A ordem das colunas na definição do índice define quais perguntas o banco consegue responder com agilidade.</p>
+
+    <h2>Quando o índice evita até abrir a tabela (<em>Index-Only Scan</em>)</h2>
+
+    <p>Normalmente, depois de encontrar a chave na folha da B-Tree, o banco ainda precisa visitar a tabela principal (<em>heap</em>) para buscar as demais colunas pedidas no <code>SELECT</code>.</p>
+
+    <p>No PostgreSQL, índices B-Tree suportam <strong>Index-Only Scan</strong>: se todas as colunas exigidas pela consulta já estiverem armazenadas no índice, o banco pode responder diretamente a partir dele (desde que o mapa de visibilidade confirme que as páginas estão limpas). A cláusula <code>INCLUDE</code> permite adicionar colunas extras apenas como carga útil (<em>payload</em>), sem transformá-las em chaves de ordenação:</p>
+
+    <pre><code>CREATE INDEX idx_usuarios_email_nome
+ON usuarios (email) INCLUDE (nome);</code></pre>
+
+    <p>Para a consulta <code>SELECT nome FROM usuarios WHERE email = 'ana@exemplo.com'</code>, o valor de <code>nome</code> já está disponível na folha do índice.</p>
+
+    <h2>O preço de um índice: não indexe tudo</h2>
+
+    <p>Se índices aceleram leituras, por que não indexar todas as colunas de todas as tabelas?</p>
+
+    <p>Porque todo índice é uma estrutura física adicional que precisa ser mantida sincronizada:</p>
+
+    <ol>
+      <li><strong>Escritas mais lentas:</strong> cada <code>INSERT</code>, <code>DELETE</code> e muitos <code>UPDATE</code>s passam a exigir atualizações tanto na tabela quanto em cada índice afetado (e podem provocar divisões de página — <em>page splits</em> — quando uma página da B-Tree enche).</li>
+      <li><strong>Mais espaço em disco e memória:</strong> índices ocupam armazenamento e disputam cache com os dados reais da aplicação.</li>
+      <li><strong>Nem sempre o banco usa o índice:</strong> em tabelas muito pequenas ou quando o filtro retorna grande parte das linhas, o planejador pode concluir que um <em>Sequential Scan</em> sequencial é mais barato do que fazer saltos aleatórios entre índice e tabela.</li>
+    </ol>
+
+    <p>A regra prática é direta: crie índices orientados pelas consultas reais e recorrentes do seu sistema, e confirme o comportamento usando <code>EXPLAIN</code> (ou <code>EXPLAIN ANALYZE</code>).</p>
+
+    <h2>Experimente na prática: Sequential Scan vs. B-Tree</h2>
+
+    <p>Para visualizar essa diferença sem precisar subir um banco de dados local, o repositório traz o arquivo <code>index.html</code>: um simulador didático em HTML, CSS e JavaScript puro.</p>
+
+    <p>Ao abri-lo no navegador, você pode:</p>
+
+    <ol>
+      <li>Escolher qualquer chave para buscar em uma tabela fictícia de 15 registros.</li>
+      <li>Acionar <strong>Comparar buscas</strong> e assistir passo a passo a quantas comparações o <em>Sequential Scan</em> faz até encontrar o registro (12 para a chave <code>72</code>) versus quantos nós a árvore B-Tree visita (3 nós para a chave <code>72</code>).</li>
+      <li>Inserir novos números inteiros para observar a árvore sendo reorganizada com divisões de nó.</li>
+    </ol>
+
+    <p>Para manter a visualização legível, o simulador implementa uma <strong>B-Tree clássica de grau mínimo <code>t = 2</code></strong> (até 3 chaves por nó, em que chaves promovidas ficam apenas nos nós internos e não se repetem nas folhas). Em bancos reais como o PostgreSQL, as páginas de disco têm tipicamente 8 KB e armazenam centenas de chaves por nó, com folhas encadeadas contendo os ponteiros para a tabela — o que mantém a profundidade em poucos níveis mesmo com milhões de linhas.</p>
+
+    <h2>Conclusão</h2>
+
+    <p>Um índice B-Tree não faz mágica: ele troca espaço em disco e um custo extra na escrita por uma estrutura ordenada que mantém a busca em profundidade logarítmica. Entender como ela navega pelos nós, por que o curinga à esquerda (<code>'%texto'</code>) quebra a ordenação e como a ordem das colunas afeta índices compostos evita tanto lentidão em produção quanto o erro oposto de criar índices desnecessários.</p>
+
+    <h2>Materiais complementares</h2>
+
+    <p>O código-fonte do visualizador interativo (<code>index.html</code>), o diagrama vetorial SVG e a lista completa de referências estão disponíveis no repositório aberto <strong>YagoDev Engineering</strong>:</p>
+
+    <ul>
+      <li>Repositório principal: <a href="https://github.com/Yagowc1/yagodev-engineering">https://github.com/Yagowc1/yagodev-engineering</a></li>
+      <li>Pasta deste artigo: <a href="https://github.com/Yagowc1/yagodev-engineering/tree/main/artigos/2026-12-22-como-indices-b-tree-aceleram-consultas">https://github.com/Yagowc1/yagodev-engineering/tree/main/artigos/2026-12-22-como-indices-b-tree-aceleram-consultas</a></li>
+    </ul>
+  </article>
+</body>
+</html>

@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sequential Scan vs. B-Tree — YagoDev Engineering</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1c2430;
+      --muted: #5c6773;
+      --border: #dfe4ea;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --ok: #16a34a;
+      --ok-soft: #dcfce7;
+      --warn: #d97706;
+      --warn-soft: #fef3c7;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 24px;
+    }
+
+    .subtitle {
+      margin: 0 0 18px 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    input[type="number"] {
+      width: 140px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    button {
+      padding: 9px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.secondary {
+      background: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #eef2ff;
+      color: #1e3a8a;
+      font-size: 14px;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      background: #fafbfc;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .metric-val {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .seq-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .seq-cell {
+      min-width: 42px;
+      text-align: center;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      background: #fff;
+    }
+
+    .seq-cell.visited {
+      background: var(--warn-soft);
+      border-color: var(--warn);
+      color: #92400e;
+    }
+
+    .seq-cell.found {
+      background: var(--ok-soft);
+      border-color: var(--ok);
+      color: #166534;
+    }
+
+    .tree-levels {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      align-items: center;
+      overflow-x: auto;
+      padding: 8px 0;
+    }
+
+    .level-row {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .level-tag {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: -10px;
+    }
+
+    .node {
+      display: inline-flex;
+      border: 2px solid #cbd5e1;
+      border-radius: 7px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .node.visited {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .node.found {
+      border-color: var(--ok);
+      background: var(--ok-soft);
+    }
+
+    .node-key {
+      padding: 7px 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      border-right: 1px solid #cbd5e1;
+    }
+
+    .node-key:last-child {
+      border-right: none;
+    }
+
+    .node-key.match {
+      background: var(--ok);
+      color: #fff;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Sequential Scan vs. Índice B-Tree</h1>
+    <p class="subtitle">Compare quantos passos o banco dá sem índice e com uma B-Tree balanceada (grau mínimo t = 2) — YagoDev Engineering</p>
+
+    <section class="card">
+      <div class="controls">
+        <div class="field">
+          <label for="searchInput">Buscar chave</label>
+          <input id="searchInput" type="number" value="72">
+        </div>
+        <button class="primary" id="btnSearch">Comparar buscas</button>
+
+        <div class="field" style="margin-left: 12px;">
+          <label for="insertInput">Nova chave</label>
+          <input id="insertInput" type="number" value="55">
+        </div>
+        <button class="secondary" id="btnInsert">Inserir na árvore</button>
+        <button id="btnReset">Resetar dados</button>
+      </div>
+      <div class="status" id="status">
+        Tabela inicial carregada com 15 chaves. Clique em "Comparar buscas" para testar o valor 72.
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Sequential Scan (comparações)</div>
+          <div class="metric-val" id="seqSteps">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">B-Tree (nós visitados)</div>
+          <div class="metric-val" id="treeNodes">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Total de registros</div>
+          <div class="metric-val" id="totalKeys">0</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Profundidade da árvore</div>
+          <div class="metric-val" id="treeHeight">0</div>
+        </div>
+      </div>
+
+      <label>1. Tabela sem índice (Sequential Scan — varredura linear)</label>
+      <div class="seq-grid" id="seqGrid" style="margin-top: 8px;"></div>
+    </section>
+
+    <section class="card">
+      <label>2. Índice B-Tree (busca balanceada por intervalos)</label>
+      <div class="tree-levels" id="treeLevels"></div>
+    </section>
+
+    <footer>
+      Demonstração didática local sem dependências externas — YagoDev Engineering
+    </footer>
+  </div>
+
+  <script>
+    const T = 2; // Grau mínimo: máximo de 2*T - 1 = 3 chaves por nó
+    const INITIAL_KEYS = [10, 20, 5, 6, 12, 30, 7, 17, 42, 50, 65, 72, 81, 90, 95];
+
+    class BTreeNode {
+      constructor(isLeaf) {
+        this.isLeaf = isLeaf;
+        this.keys = [];
+        this.children = [];
+        this.id = Math.random().toString(36).slice(2);
+      }
+    }
+
+    class BTree {
+      constructor() {
+        this.root = new BTreeNode(true);
+        this.allKeys = [];
+      }
+
+      search(k) {
+        const visitedIds = new Set();
+        let curr = this.root;
+        while (curr) {
+          visitedIds.add(curr.id);
+          let i = 0;
+          while (i < curr.keys.length && k > curr.keys[i]) {
+            i++;
+          }
+          if (i < curr.keys.length && curr.keys[i] === k) {
+            return { found: true, foundNodeId: curr.id, matchedKey: k, visitedIds };
+          }
+          if (curr.isLeaf) {
+            return { found: false, foundNodeId: null, matchedKey: null, visitedIds };
+          }
+          curr = curr.children[i];
+        }
+        return { found: false, foundNodeId: null, matchedKey: null, visitedIds };
+      }
+
+      insert(k) {
+        if (this.allKeys.includes(k)) {
+          return false;
+        }
+        this.allKeys.push(k);
+        const r = this.root;
+        if (r.keys.length === 2 * T - 1) {
+          const s = new BTreeNode(false);
+          s.children.push(r);
+          this.splitChild(s, 0);
+          this.root = s;
+          this.insertNonFull(s, k);
+        } else {
+          this.insertNonFull(r, k);
+        }
+        return true;
+      }
+
+      splitChild(parent, index) {
+        const full = parent.children[index];
+        const right = new BTreeNode(full.isLeaf);
+        const midKey = full.keys[T - 1];
+
+        right.keys = full.keys.splice(T);
+        full.keys.pop();
+
+        if (!full.isLeaf) {
+          right.children = full.children.splice(T);
+        }
+
+        parent.keys.splice(index, 0, midKey);
+        parent.children.splice(index + 1, 0, right);
+      }
+
+      insertNonFull(node, k) {
+        let i = node.keys.length - 1;
+        if (node.isLeaf) {
+          node.keys.push(0);
+          while (i >= 0 && k < node.keys[i]) {
+            node.keys[i + 1] = node.keys[i];
+            i--;
+          }
+          node.keys[i + 1] = k;
+        } else {
+          while (i >= 0 && k < node.keys[i]) {
+            i--;
+          }
+          i++;
+          if (node.children[i].keys.length === 2 * T - 1) {
+            this.splitChild(node, i);
+            if (k > node.keys[i]) {
+              i++;
+            }
+          }
+          this.insertNonFull(node.children[i], k);
+        }
+      }
+
+      getLevels() {
+        const levels = [];
+        let current = [this.root];
+        while (current.length > 0) {
+          levels.push(current);
+          const next = [];
+          for (const n of current) {
+            if (!n.isLeaf) {
+              next.push(...n.children);
+            }
+          }
+          current = next;
+        }
+        return levels;
+      }
+    }
+
+    let btree = new BTree();
+    let seqVisitedCount = 0;
+    let seqFoundIndex = -1;
+    let treeHighlight = { visitedIds: new Set(), foundNodeId: null, matchedKey: null };
+
+    const seqGrid = document.getElementById("seqGrid");
+    const treeLevels = document.getElementById("treeLevels");
+    const statusEl = document.getElementById("status");
+    const seqStepsEl = document.getElementById("seqSteps");
+    const treeNodesEl = document.getElementById("treeNodes");
+    const totalKeysEl = document.getElementById("totalKeys");
+    const treeHeightEl = document.getElementById("treeHeight");
+    const searchInput = document.getElementById("searchInput");
+    const insertInput = document.getElementById("insertInput");
+
+    function initData() {
+      btree = new BTree();
+      INITIAL_KEYS.forEach((k) => btree.insert(k));
+      searchInput.value = "72";
+      insertInput.value = "55";
+      seqVisitedCount = 0;
+      seqFoundIndex = -1;
+      treeHighlight = { visitedIds: new Set(), foundNodeId: null, matchedKey: null };
+      seqStepsEl.textContent = "—";
+      treeNodesEl.textContent = "—";
+      statusEl.textContent = `Tabela inicial carregada com ${btree.allKeys.length} chaves. Clique em "Comparar buscas" para testar o valor 72.`;
+      render();
+    }
+
+    function render() {
+      seqGrid.innerHTML = "";
+      btree.allKeys.forEach((k, idx) => {
+        const cell = document.createElement("div");
+        cell.className = "seq-cell";
+        if (idx === seqFoundIndex) {
+          cell.classList.add("found");
+        } else if (idx < seqVisitedCount) {
+          cell.classList.add("visited");
+        }
+        cell.textContent = k;
+        seqGrid.appendChild(cell);
+      });
+
+      const levels = btree.getLevels();
+      treeLevels.innerHTML = "";
+      levels.forEach((nodes, levelIdx) => {
+        const tag = document.createElement("div");
+        tag.className = "level-tag";
+        tag.textContent = levelIdx === 0
+          ? "Nível 0 (Raiz)"
+          : levelIdx === levels.length - 1
+            ? `Nível ${levelIdx} (Folhas)`
+            : `Nível ${levelIdx} (Interno)`;
+        treeLevels.appendChild(tag);
+
+        const row = document.createElement("div");
+        row.className = "level-row";
+        nodes.forEach((node) => {
+          const el = document.createElement("div");
+          el.className = "node";
+          if (node.id === treeHighlight.foundNodeId) {
+            el.classList.add("found");
+          } else if (treeHighlight.visitedIds.has(node.id)) {
+            el.classList.add("visited");
+          }
+
+          node.keys.forEach((k) => {
+            const keyEl = document.createElement("div");
+            keyEl.className = "node-key";
+            if (node.id === treeHighlight.foundNodeId && k === treeHighlight.matchedKey) {
+              keyEl.classList.add("match");
+            }
+            keyEl.textContent = k;
+            el.appendChild(keyEl);
+          });
+          row.appendChild(el);
+        });
+        treeLevels.appendChild(row);
+      });
+
+      totalKeysEl.textContent = String(btree.allKeys.length);
+      treeHeightEl.textContent = String(levels.length);
+    }
+
+    document.getElementById("btnSearch").addEventListener("click", () => {
+      if (searchInput.value.trim() === "") {
+        statusEl.textContent = "Digite um número inteiro válido para buscar.";
+        return;
+      }
+      const target = Number(searchInput.value);
+      if (Number.isNaN(target)) {
+        statusEl.textContent = "Digite um número inteiro válido para buscar.";
+        return;
+      }
+
+      let steps = 0;
+      let foundIdx = -1;
+      for (let i = 0; i < btree.allKeys.length; i++) {
+        steps++;
+        if (btree.allKeys[i] === target) {
+          foundIdx = i;
+          break;
+        }
+      }
+      seqVisitedCount = steps;
+      seqFoundIndex = foundIdx;
+
+      const result = btree.search(target);
+      treeHighlight = result;
+
+      seqStepsEl.textContent = String(steps);
+      treeNodesEl.textContent = String(result.visitedIds.size);
+
+      statusEl.textContent = result.found
+        ? `Chave ${target} encontrada! Sequential Scan fez ${steps} comparações; a B-Tree visitou apenas ${result.visitedIds.size} nó(s).`
+        : `Chave ${target} não existe. Sequential Scan leu todos os ${steps} registros; a B-Tree confirmou em ${result.visitedIds.size} nó(s).`;
+
+      render();
+    });
+
+    document.getElementById("btnInsert").addEventListener("click", () => {
+      if (insertInput.value.trim() === "") {
+        statusEl.textContent = "Digite um número inteiro válido para inserir.";
+        return;
+      }
+      const val = Number(insertInput.value);
+      if (Number.isNaN(val)) {
+        statusEl.textContent = "Digite um número inteiro válido para inserir.";
+        return;
+      }
+
+      const inserted = btree.insert(val);
+      if (!inserted) {
+        statusEl.textContent = `A chave ${val} já existe na árvore.`;
+        return;
+      }
+
+      seqVisitedCount = 0;
+      seqFoundIndex = -1;
+      treeHighlight = { visitedIds: new Set(), foundNodeId: null, matchedKey: null };
+      seqStepsEl.textContent = "—";
+      treeNodesEl.textContent = "—";
+      statusEl.textContent = `Chave ${val} inserida com sucesso. Observe se houve divisão de nó (split) ou aumento de altura.`;
+      render();
+    });
+
+    document.getElementById("btnReset").addEventListener("click", initData);
+
+    initData();
+  </script>
+</body>
+</html>
