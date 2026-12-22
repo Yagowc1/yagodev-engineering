@@ -136,4 +136,4 @@ Um índice B-Tree não faz mágica: ele troca espaço em disco e um custo extra 
 O código-fonte do visualizador interativo (`index.html`), o diagrama vetorial SVG e a lista completa de referências estão disponíveis no repositório aberto **YagoDev Engineering**:
 
 - Repositório principal: [https://github.com/Yagowc1/yagodev-engineering](https://github.com/Yagowc1/yagodev-engineering)
-- Pasta deste artigo: [https://github.com/Yagowc1/yagodev-engineering/artigos/2026-12-22-como-indices-b-tree-aceleram-consultas](https://github.com/Yagowc1/yagodev-engineering/artigos/2026-12-22-como-indices-b-tree-aceleram-consultas)
+- Pasta deste artigo: [https://github.com/Yagowc1/yagodev-engineering/tree/main/artigos/2026-12-22-como-indices-b-tree-aceleram-consultas](https://github.com/Yagowc1/yagodev-engineering/tree/main/artigos/2026-12-22-como-indices-b-tree-aceleram-consultas)
