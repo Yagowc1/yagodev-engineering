@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pathfinding: BFS, Dijkstra e A* — YagoDev Engineering</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #1c2430;
+      --muted: #5c6773;
+      --border: #dfe4ea;
+      --accent: #2563eb;
+      --visited: #bfdbfe;
+      --path: #fde047;
+      --wall: #1e293b;
+      --mud: #fed7aa;
+      --start: #16a34a;
+      --goal: #dc2626;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px 16px;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 6px 0;
+      font-size: 24px;
+    }
+
+    .subtitle {
+      margin: 0 0 18px 0;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .row:last-child {
+      margin-bottom: 0;
+    }
+
+    button {
+      padding: 8px 13px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    button.active {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    button.run {
+      background: #16a34a;
+      color: #fff;
+      border-color: #16a34a;
+    }
+
+    .tool-btn.active {
+      background: #334155;
+      border-color: #334155;
+      color: #fff;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fafbfc;
+    }
+
+    .metric-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .grid-wrap {
+      display: flex;
+      justify-content: center;
+      overflow-x: auto;
+      padding: 6px 0;
+    }
+
+    .grid {
+      display: grid;
+      gap: 3px;
+      user-select: none;
+    }
+
+    .cell {
+      width: 46px;
+      height: 46px;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      background: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: 700;
+      color: #334155;
+      cursor: pointer;
+    }
+
+    .cell.wall {
+      background: var(--wall);
+      border-color: var(--wall);
+      color: #fff;
+    }
+
+    .cell.mud {
+      background: var(--mud);
+      border-color: #fb923c;
+      color: #9a3412;
+    }
+
+    .cell.visited {
+      background: var(--visited);
+      border-color: #60a5fa;
+    }
+
+    .cell.mud.visited {
+      background: #fdba74;
+      border-color: #ea580c;
+    }
+
+    .cell.path {
+      background: var(--path);
+      border-color: #eab308;
+      color: #422006;
+    }
+
+    .cell.start {
+      background: var(--start);
+      border-color: #15803d;
+      color: #fff;
+    }
+
+    .cell.goal {
+      background: var(--goal);
+      border-color: #b91c1c;
+      color: #fff;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 12px;
+      justify-content: center;
+    }
+
+    .legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #cbd5e1;
+      display: inline-block;
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: #eef2ff;
+      color: #1e3a8a;
+      font-size: 14px;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Simulador de Pathfinding: BFS, Dijkstra e A*</h1>
+    <p class="subtitle">Compare nós expandidos e custo total da rota em uma grade 2D interativa — YagoDev Engineering</p>
+
+    <section class="card">
+      <div class="row">
+        <button class="algo-btn active" data-algo="astar">A* (Manhattan)</button>
+        <button class="algo-btn" data-algo="dijkstra">Dijkstra</button>
+        <button class="algo-btn" data-algo="bfs">BFS (sem peso)</button>
+        <button class="run" id="btnRun">Executar busca</button>
+      </div>
+      <div class="row">
+        <button class="tool-btn active" data-tool="wall">Pincel: Parede</button>
+        <button class="tool-btn" data-tool="mud">Pincel: Terreno pesado (custo 5)</button>
+        <button class="tool-btn" data-tool="erase">Pincel: Limpar célula</button>
+        <button id="btnPreset">Mapa do artigo (9×6)</button>
+        <button id="btnClearWalls">Limpar obstáculos</button>
+      </div>
+      <div class="status" id="status">
+        Mapa do artigo carregado (9×6). Clique em "Executar busca" para comparar A*, Dijkstra e BFS.
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="metrics">
+        <div class="metric">
+          <div class="metric-label">Algoritmo atual</div>
+          <div class="metric-value" id="mAlgo">A*</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Nós expandidos</div>
+          <div class="metric-value" id="mExpanded">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Passos no caminho</div>
+          <div class="metric-value" id="mSteps">—</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Custo total da rota</div>
+          <div class="metric-value" id="mCost">—</div>
+        </div>
+      </div>
+
+      <div class="grid-wrap">
+        <div class="grid" id="grid"></div>
+      </div>
+
+      <div class="legend">
+        <span><i class="swatch" style="background:#16a34a;border-color:#15803d;"></i>Origem (S)</span>
+        <span><i class="swatch" style="background:#dc2626;border-color:#b91c1c;"></i>Destino (G)</span>
+        <span><i class="swatch" style="background:#1e293b;border-color:#1e293b;"></i>Parede</span>
+        <span><i class="swatch" style="background:#fed7aa;border-color:#fb923c;"></i>Terreno pesado (5)</span>
+        <span><i class="swatch" style="background:#bfdbfe;border-color:#60a5fa;"></i>Nó expandido</span>
+        <span><i class="swatch" style="background:#fde047;border-color:#eab308;"></i>Menor caminho</span>
+      </div>
+    </section>
+
+    <footer>
+      Demonstração didática local sem dependências externas — YagoDev Engineering
+    </footer>
+  </div>
+
+  <script>
+    const W = 9;
+    const H = 6;
+    const START = { x: 1, y: 2 };
+    const GOAL = { x: 7, y: 2 };
+    const PRESET_WALLS = ["4,1", "4,2", "4,3", "4,4"];
+
+    let algo = "astar";
+    let tool = "wall";
+    let isDrawing = false;
+    let animTimers = [];
+
+    // 0 = livre (custo 1), 1 = parede, 5 = terreno pesado (custo 5)
+    let cells = [];
+    const gridEl = document.getElementById("grid");
+    const statusEl = document.getElementById("status");
+    const mAlgo = document.getElementById("mAlgo");
+    const mExpanded = document.getElementById("mExpanded");
+    const mSteps = document.getElementById("mSteps");
+    const mCost = document.getElementById("mCost");
+
+    function key(x, y) {
+      return `${x},${y}`;
+    }
+
+    function clearTimers() {
+      animTimers.forEach((t) => clearTimeout(t));
+      animTimers = [];
+    }
+
+    function resetGrid(usePresetWalls) {
+      clearTimers();
+      cells = [];
+      for (let y = 0; y < H; y++) {
+        const row = [];
+        for (let x = 0; x < W; x++) {
+          row.push(usePresetWalls && PRESET_WALLS.includes(key(x, y)) ? 1 : 0);
+        }
+        cells.push(row);
+      }
+      mExpanded.textContent = "—";
+      mSteps.textContent = "—";
+      mCost.textContent = "—";
+      renderGrid(new Set(), new Set());
+    }
+
+    function clearSearchVisuals() {
+      clearTimers();
+      mExpanded.textContent = "—";
+      mSteps.textContent = "—";
+      mCost.textContent = "—";
+      renderGrid(new Set(), new Set());
+    }
+
+    function renderGrid(visitedSet, pathSet) {
+      gridEl.style.gridTemplateColumns = `repeat(${W}, 46px)`;
+      gridEl.innerHTML = "";
+
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const el = document.createElement("div");
+          el.className = "cell";
+          const k = key(x, y);
+          const isStart = x === START.x && y === START.y;
+          const isGoal = x === GOAL.x && y === GOAL.y;
+
+          if (cells[y][x] === 1) {
+            el.classList.add("wall");
+          } else if (cells[y][x] === 5) {
+            el.classList.add("mud");
+            el.textContent = "5";
+          }
+
+          if (visitedSet.has(k)) el.classList.add("visited");
+          if (pathSet.has(k)) el.classList.add("path");
+
+          if (isStart) {
+            el.className = "cell start";
+            el.textContent = "S";
+          } else if (isGoal) {
+            el.className = "cell goal";
+            el.textContent = "G";
+          }
+
+          el.addEventListener("mousedown", () => {
+            isDrawing = true;
+            paintCell(x, y);
+          });
+          el.addEventListener("mouseenter", () => {
+            if (isDrawing) paintCell(x, y);
+          });
+
+          gridEl.appendChild(el);
+        }
+      }
+    }
+
+    function paintCell(x, y) {
+      if ((x === START.x && y === START.y) || (x === GOAL.x && y === GOAL.y)) return;
+      if (tool === "wall") cells[y][x] = 1;
+      else if (tool === "mud") cells[y][x] = 5;
+      else cells[y][x] = 0;
+      clearSearchVisuals();
+    }
+
+    function getNeighbors(x, y) {
+      // Mesma ordem usada na verificação do diagrama SVG
+      const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      const res = [];
+      for (const [dx, dy] of dirs) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx >= 0 && nx < W && ny >= 0 && ny < H && cells[ny][nx] !== 1) {
+          res.push({ x: nx, y: ny });
+        }
+      }
+      return res;
+    }
+
+    function manhattan(a, b) {
+      return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    }
+
+    function runAlgorithm(mode) {
+      const startK = key(START.x, START.y);
+      const goalK = key(GOAL.x, GOAL.y);
+      const cameFrom = new Map([[startK, null]]);
+      const expanded = [];
+
+      if (mode === "bfs") {
+        const queue = [{ x: START.x, y: START.y }];
+        while (queue.length > 0) {
+          const cur = queue.shift();
+          const ck = key(cur.x, cur.y);
+          expanded.push(ck);
+          if (ck === goalK) break;
+          for (const nb of getNeighbors(cur.x, cur.y)) {
+            const nk = key(nb.x, nb.y);
+            if (!cameFrom.has(nk)) {
+              cameFrom.set(nk, cur);
+              queue.push(nb);
+            }
+          }
+        }
+      } else {
+        const pq = [];
+        let tie = 0;
+        const h0 = mode === "astar" ? manhattan(START, GOAL) : 0;
+        pq.push({ priority: h0, tie: tie++, node: { x: START.x, y: START.y } });
+        const gScore = new Map([[startK, 0]]);
+        const closed = new Set();
+
+        while (pq.length > 0) {
+          pq.sort((a, b) => a.priority - b.priority || a.tie - b.tie);
+          const cur = pq.shift().node;
+          const ck = key(cur.x, cur.y);
+          if (closed.has(ck)) continue;
+          closed.add(ck);
+          expanded.push(ck);
+          if (ck === goalK) break;
+
+          for (const nb of getNeighbors(cur.x, cur.y)) {
+            const nk = key(nb.x, nb.y);
+            const stepCost = cells[nb.y][nb.x] === 5 ? 5 : 1;
+            const tentativeG = gScore.get(ck) + stepCost;
+            if (!gScore.has(nk) || tentativeG < gScore.get(nk)) {
+              gScore.set(nk, tentativeG);
+              cameFrom.set(nk, cur);
+              const h = mode === "astar" ? manhattan(nb, GOAL) : 0;
+              pq.push({ priority: tentativeG + h, tie: tie++, node: nb });
+            }
+          }
+        }
+      }
+
+      if (!cameFrom.has(goalK)) {
+        return { found: false, expanded, path: [], totalCost: 0 };
+      }
+
+      const path = [];
+      let cur = { x: GOAL.x, y: GOAL.y };
+      let totalCost = 0;
+      while (cur) {
+        const ck = key(cur.x, cur.y);
+        path.push(ck);
+        if (ck !== startK) {
+          totalCost += cells[cur.y][cur.x] === 5 ? 5 : 1;
+        }
+        cur = cameFrom.get(ck);
+      }
+      path.reverse();
+      return { found: true, expanded, path, totalCost };
+    }
+
+    function animateResult(result) {
+      clearTimers();
+      const visitedSet = new Set();
+      const pathSet = new Set();
+      const stepDelay = 28;
+
+      result.expanded.forEach((k, idx) => {
+        animTimers.push(setTimeout(() => {
+          visitedSet.add(k);
+          renderGrid(visitedSet, pathSet);
+          mExpanded.textContent = String(idx + 1);
+        }, idx * stepDelay));
+      });
+
+      const baseDelay = result.expanded.length * stepDelay + 120;
+      if (!result.found) {
+        animTimers.push(setTimeout(() => {
+          statusEl.textContent = "Nenhum caminho disponível até o destino. Remova algumas paredes e tente novamente.";
+          mSteps.textContent = "—";
+          mCost.textContent = "—";
+        }, baseDelay));
+        return;
+      }
+
+      result.path.forEach((k, idx) => {
+        animTimers.push(setTimeout(() => {
+          pathSet.add(k);
+          renderGrid(visitedSet, pathSet);
+          if (idx === result.path.length - 1) {
+            const steps = result.path.length - 1;
+            mSteps.textContent = String(steps);
+            mCost.textContent = String(result.totalCost);
+            statusEl.textContent = `Concluído com ${mAlgo.textContent}: ${result.expanded.length} nós expandidos, ${steps} passos e custo total ${result.totalCost}.`;
+          }
+        }, baseDelay + idx * 45));
+      });
+    }
+
+    document.querySelectorAll(".algo-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".algo-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        algo = btn.dataset.algo;
+        mAlgo.textContent = algo === "astar" ? "A*" : algo === "dijkstra" ? "Dijkstra" : "BFS";
+        clearSearchVisuals();
+      });
+    });
+
+    document.querySelectorAll(".tool-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tool-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        tool = btn.dataset.tool;
+      });
+    });
+
+    document.getElementById("btnRun").addEventListener("click", () => {
+      statusEl.textContent = `Executando ${mAlgo.textContent}...`;
+      const result = runAlgorithm(algo);
+      animateResult(result);
+    });
+
+    document.getElementById("btnPreset").addEventListener("click", () => {
+      resetGrid(true);
+      statusEl.textContent = "Mapa do artigo (9×6) restaurado.";
+    });
+
+    document.getElementById("btnClearWalls").addEventListener("click", () => {
+      resetGrid(false);
+      statusEl.textContent = "Obstáculos limpos.";
+    });
+
+    window.addEventListener("mouseup", () => { isDrawing = false; });
+
+    resetGrid(true);
+  </script>
+</body>
+</html>
