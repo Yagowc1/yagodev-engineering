@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Como jogos e mapas encontram o menor caminho sem explorar tudo: A*, Dijkstra e BFS na prática</title>
+  <style>
+    body {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 19px;
+      line-height: 1.65;
+      color: #242424;
+      background-color: #ffffff;
+      margin: 0;
+      padding: 32px 20px;
+    }
+    article {
+      max-width: 700px;
+      margin: 0 auto;
+    }
+    h2 {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 26px;
+      line-height: 1.25;
+      margin-top: 42px;
+      margin-bottom: 14px;
+      color: #191919;
+    }
+    h3 {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 20px;
+      line-height: 1.3;
+      margin-top: 28px;
+      margin-bottom: 10px;
+      color: #242424;
+    }
+    p {
+      margin-top: 0;
+      margin-bottom: 22px;
+    }
+    ul, ol {
+      margin-top: 0;
+      margin-bottom: 24px;
+      padding-left: 26px;
+    }
+    li {
+      margin-bottom: 8px;
+    }
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.88em;
+      background-color: #f2f2f2;
+      padding: 2px 5px;
+      border-radius: 3px;
+    }
+    pre {
+      background-color: #f5f5f5;
+      border: 1px solid #e0e0e0;
+      border-radius: 4px;
+      padding: 16px;
+      overflow-x: auto;
+      margin-top: 0;
+      margin-bottom: 24px;
+      line-height: 1.5;
+    }
+    pre code {
+      background-color: transparent;
+      padding: 0;
+      font-size: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 12px;
+      margin-bottom: 28px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    th, td {
+      border: 1px solid #d9d9d9;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background-color: #f5f5f5;
+      font-weight: 600;
+    }
+    blockquote {
+      border-left: 3px solid #242424;
+      margin: 24px 0;
+      padding-left: 18px;
+      font-style: italic;
+      color: #4a4a4a;
+    }
+    a {
+      color: #1a8917;
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <article>
+    <p>Quando um personagem em um jogo desvia de uma parede para alcançar o jogador, ou quando um mapa calcula a rota entre dois bairros, o problema por trás da cena é o mesmo: <strong>encontrar o caminho de menor custo dentro de um grafo</strong>.</p>
+
+    <p><strong>TL;DR:</strong> BFS ignora pesos; Dijkstra respeita pesos mas é cego para o destino; A* adiciona uma heurística admissível <code>h(n)</code> e, no mapa 9×6 deste artigo, expande 28 nós contra 46 da BFS (−39%) encontrando o mesmo caminho ótimo de 10 passos. Teste em <code>index.html</code>.</p>
+
+    <p>A primeira tentação é testar caminhos em todas as direções até esbarrar no destino. Isso funciona em mapas pequenos, mas desperdiça processamento olhando para o lado oposto da saída.</p>
+
+    <p>Neste artigo, vamos comparar três algoritmos clássicos e determinísticos — <strong>BFS</strong>, <strong>Dijkstra</strong> e <strong>A*</strong> — e entender como uma simples estimativa matemática (heurística) faz o A* ir direto na direção do objetivo sem abrir mão do menor caminho. O repositório acompanha um simulador interativo em HTML, CSS e JavaScript puro para desenhar obstáculos e testar cada algoritmo no navegador.</p>
+
+    <blockquote>Uma distinção importante antes de começar: embora o A* seja muito associado à “IA de jogos”, ele é um <strong>algoritmo determinístico de busca em grafos</strong>, não um modelo de aprendizado de máquina treinado com dados.</blockquote>
+
+    <h2>O mapa como um grafo</h2>
+
+    <p>Antes de buscar uma rota, o programa traduz o cenário em nós (posições) e arestas (ligações entre vizinhos). Em uma grade 2D simples:</p>
+
+    <ul>
+      <li>Cada célula livre é um nó.</li>
+      <li>As células adjacentes (cima, baixo, esquerda, direita) formam arestas.</li>
+      <li>Paredes são nós bloqueados que o algoritmo ignora.</li>
+      <li>Terrenos mais difíceis (como lama ou trânsito intenso) podem ser representados por arestas com <strong>custo maior</strong> que <code>1</code>.</li>
+    </ul>
+
+    <h2>1. BFS (Busca em Largura): simples, mas cega para o destino</h2>
+
+    <p>A <strong>Busca em Largura</strong> (<em>Breadth-First Search</em>) expande a fronteira igualmente em todas as direções usando uma fila simples (<em>FIFO</em>). Ela visita primeiro todos os vizinhos a 1 passo da origem, depois a 2 passos, a 3 passos e assim por diante.</p>
+
+    <ul>
+      <li><strong>Ponto forte:</strong> garante o menor número de passos quando todas as arestas têm o mesmo custo.</li>
+      <li><strong>Limitações:</strong> ignora pesos diferentes nos terrenos e não tem noção de onde fica o destino — expande células atrás da origem com o mesmo entusiasmo com que expande células na direção da saída.</li>
+    </ul>
+
+    <h2>2. Algoritmo de Dijkstra: respeitando o custo real</h2>
+
+    <p>Proposto por Edsger W. Dijkstra em 1959, esse algoritmo substitui a fila simples por uma <strong>fila de prioridade</strong>, escolhendo sempre o nó com o menor custo acumulado desde a origem, chamado de <em>g(n)</em>.</p>
+
+    <p>Se você atravessa uma célula normal, o custo soma <code>+1</code>; se atravessa um terreno difícil (peso <code>5</code>), o custo soma <code>+5</code>. Por isso, Dijkstra garante o <strong>caminho de menor custo total</strong> mesmo em mapas com pesos variados.</p>
+
+    <p>O problema é que Dijkstra continua sem saber em que direção o destino está. Em um mapa de custo uniforme, ele se comporta exatamente como uma BFS: espalha-se em ondas concêntricas até encostar no alvo.</p>
+
+    <h2>3. Algoritmo A* (A-Star): adicionando direção com heurística</h2>
+
+    <p>Publicado em 1968 por Peter Hart, Nils Nilsson e Bertram Raphael, o <strong>A*</strong> parte do mesmo princípio de Dijkstra, mas adiciona uma estimativa do custo restante até o destino, chamada de heurística <em>h(n)</em>.</p>
+
+    <p>A cada passo, o A* escolhe o nó que minimiza a função:</p>
+
+    <pre><code>f(n) = g(n) + h(n)</code></pre>
+
+    <ul>
+      <li><em>g(n)</em> é o <strong>custo real já percorrido</strong> desde a origem até o nó <em>n</em>.</li>
+      <li><em>h(n)</em> é o <strong>custo estimado</strong> de <em>n</em> até o objetivo.</li>
+    </ul>
+
+    <p>Em uma grade 2D onde o movimento só ocorre nas 4 direções ortogonais (sem diagonais), a heurística mais usada é a <strong>distância de Manhattan</strong>:</p>
+
+    <pre><code>function manhattan(a, b) {
+  return Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+}</code></pre>
+
+    <p>Ela calcula quantos passos seriam necessários se não houvesse nenhuma parede no caminho.</p>
+
+    <h3>Por que o A* continua encontrando o menor caminho?</h3>
+
+    <p>Como a distância de Manhattan <strong>nunca superestima</strong> a distância real (não dá para chegar ao destino em menos passos do que a linha ortogonal livre), dizemos que ela é uma heurística <strong>admissível</strong>.</p>
+
+    <p>Na prova original de Hart, Nilsson e Raphael, sempre que <em>h(n)</em> é admissível (nunca maior que o custo real restante), o A* é garantidamente <strong>ótimo</strong> — encontra o caminho de menor custo, assim como Dijkstra, mas normalmente expandindo bem menos nós.</p>
+
+    <ul>
+      <li>Se <em>h(n) = 0</em>, o A* vira exatamente o algoritmo de <strong>Dijkstra</strong>.</li>
+      <li>Se você ignorar <em>g(n)</em> e olhar apenas para <em>h(n)</em>, tem uma <strong>Busca Gulosa</strong> (<em>Greedy Best-First</em>): rápida, mas sem garantia de encontrar o menor caminho.</li>
+    </ul>
+
+    <h2>Comparando BFS e A* em um mapa real</h2>
+
+    <p>Para medir a diferença de forma concreta, vamos testar um mapa de <strong>9 × 6 células</strong> com uma parede vertical de 4 blocos no meio (<code>(4,1)</code> a <code>(4,4)</code>), saindo de <code>(1,2)</code> até <code>(7,2)</code>:</p>
+
+    <ul>
+      <li><strong>BFS:</strong> expande <strong>46 nós</strong> para encontrar o menor caminho de <strong>10 passos</strong>.</li>
+      <li><strong>A* (Manhattan):</strong> expande apenas <strong>28 nós</strong> — <strong>39% menos nós expandidos</strong> — e encontra exatamente o mesmo caminho ótimo de <strong>10 passos</strong>.</li>
+    </ul>
+
+    <p>Em mapas de jogos ou redes rodoviárias com milhares de nós, essa redução de área explorada é o que mantém o cálculo fluido em tempo real.</p>
+
+    <blockquote>
+      Comparativo visual recomendado neste ponto: <code>assets/diagrama-bfs-vs-astar.svg</code> (convertido para PNG antes do upload no Medium) com a grade 9×6 mostrando BFS (46 nós) vs. A* (28 nós) para o mesmo caminho ótimo de 10 passos.
+    </blockquote>
+
+    <h2>Resumo comparativo</h2>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Algoritmo</th>
+          <th>Considera custos de terreno?</th>
+          <th>Usa heurística?</th>
+          <th>Garante caminho ótimo?</th>
+          <th>Melhor cenário</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>BFS</strong></td>
+          <td>Não (assume custo igual)</td>
+          <td>Não</td>
+          <td>Sim (em passos)</td>
+          <td>Grades pequenas e sem pesos</td>
+        </tr>
+        <tr>
+          <td><strong>Dijkstra</strong></td>
+          <td>Sim</td>
+          <td>Não</td>
+          <td>Sim (com pesos ≥ 0)</td>
+          <td>Um ponto para vários destinos</td>
+        </tr>
+        <tr>
+          <td><strong>A*</strong></td>
+          <td>Sim</td>
+          <td>Sim (<em>h(n)</em>)</td>
+          <td>Sim (se <em>h(n)</em> admissível)</td>
+          <td>Um ponto para um destino específico</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>Implementação essencial do A* em JavaScript</h2>
+
+    <p>Abaixo está o núcleo da busca A* usada no simulador que acompanha este artigo (com vizinhos ortogonais de custo <code>1</code> ou peso do terreno):</p>
+
+    <pre><code>function findPathAStar(grid, start, goal) {
+  const open = [{ node: start, f: manhattan(start, goal) }];
+  const cameFrom = new Map([[key(start), null]]);
+  const gScore = new Map([[key(start), 0]]);
+  const closed = new Set();
+
+  while (open.length &gt; 0) {
+    // Escolhe o nó com menor f = g + h
+    open.sort((a, b) =&gt; a.f - b.f);
+    const current = open.shift().node;
+    const curKey = key(current);
+
+    if (closed.has(curKey)) continue;
+    closed.add(curKey);
+
+    if (current.x === goal.x &amp;&amp; current.y === goal.y) {
+      return reconstructPath(cameFrom, goal);
+    }
+
+    for (const next of getNeighbors(grid, current)) {
+      const nextKey = key(next);
+      const tentativeG = gScore.get(curKey) + getCost(grid, next);
+
+      if (!gScore.has(nextKey) || tentativeG &lt; gScore.get(nextKey)) {
+        gScore.set(nextKey, tentativeG);
+        cameFrom.set(nextKey, current);
+        const f = tentativeG + manhattan(next, goal);
+        open.push({ node: next, f });
+      }
+    }
+  }
+
+  return null; // Nenhum caminho possível
+}</code></pre>
+
+    <p><em>Os helpers <code>getNeighbors(grid, node)</code>, <code>getCost(grid, cell)</code>, <code>key(node)</code> e <code>reconstructPath(cameFrom, goal)</code> foram omitidos por brevidade; a versão completa e executável está no <code>index.html</code>.</em></p>
+
+    <p>Em projetos de produção com mapas grandes, a lista ordenada (<code>open.sort</code>) é substituída por uma <strong>fila de prioridade</strong> (<em>binary heap</em>) para evitar reordenar todo o array a cada iteração. Para grades didáticas pequenas, a versão acima mantém o código enxuto e fácil de acompanhar.</p>
+
+    <h2>Experimente no simulador interativo</h2>
+
+    <p>O arquivo <code>index.html</code> traz um laboratório visual sem dependências externas que roda direto no navegador. Com ele, você pode:</p>
+
+    <ol>
+      <li>Alternar entre <strong>BFS</strong>, <strong>Dijkstra</strong> e <strong>A* (Manhattan)</strong>.</li>
+      <li>Desenhar <strong>paredes</strong> (bloqueio total) ou <strong>terrenos pesados</strong> (custo <code>5</code>) clicando e arrastando no mapa.</li>
+      <li>Carregar o <strong>mapa exato do artigo (9×6)</strong> para reproduzir os números <code>46</code> vs. <code>28</code> nós expandidos.</li>
+      <li>Acompanhar passo a passo a fronteira explorada e o caminho final encontrado, comparando total de nós visitados e custo total da rota.</li>
+    </ol>
+
+    <p>Experimente adicionar uma faixa de terreno pesado (custo <code>5</code>) no caminho mais curto e rodar primeiro a <strong>BFS</strong> e depois o <strong>Dijkstra</strong> ou o <strong>A*</strong>: você verá imediatamente a BFS atravessar a área cara enquanto os outros dois contornam pelo trajeto mais barato.</p>
+
+    <h2>Conclusão</h2>
+
+    <p>BFS, Dijkstra e A* fazem parte da mesma família de algoritmos. Entender como <em>g(n)</em> (o que já custou) e <em>h(n)</em> (uma boa estimativa do que falta) se combinam explica não apenas como jogos e mapas calculam rotas rapidamente, mas também como uma boa escolha de heurística reduz drasticamente o trabalho sem abrir mão da resposta correta.</p>
+
+    <h2>Materiais complementares</h2>
+
+    <p>Os códigos-fonte, o simulador interativo (<code>index.html</code>), o diagrama vetorial SVG e a lista completa de fontes fazem parte do projeto aberto <strong>YagoDev Engineering</strong>:</p>
+
+    <ul>
+      <li>Repositório principal: <a href="https://github.com/Yagowc1/yagodev-engineering">https://github.com/Yagowc1/yagodev-engineering</a></li>
+      <li>Pasta deste artigo: <a href="https://github.com/Yagowc1/yagodev-engineering/tree/main/artigos/2026-12-23-algoritmo-a-star-dijkstra-bfs">https://github.com/Yagowc1/yagodev-engineering/tree/main/artigos/2026-12-23-algoritmo-a-star-dijkstra-bfs</a></li>
+    </ul>
+  </article>
+</body>
+</html>
